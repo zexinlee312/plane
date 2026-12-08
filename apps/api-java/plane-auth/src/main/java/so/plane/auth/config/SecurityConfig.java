@@ -38,9 +38,13 @@ public class SecurityConfig {
     private String allowedOriginsCsv;
 
     private final PlaneSessionAuthenticationFilter sessionAuthenticationFilter;
+    private final so.plane.auth.security.ApiKeyAuthenticationFilter apiKeyAuthenticationFilter;
 
-    public SecurityConfig(PlaneSessionAuthenticationFilter sessionAuthenticationFilter) {
+    public SecurityConfig(
+            PlaneSessionAuthenticationFilter sessionAuthenticationFilter,
+            so.plane.auth.security.ApiKeyAuthenticationFilter apiKeyAuthenticationFilter) {
         this.sessionAuthenticationFilter = sessionAuthenticationFilter;
+        this.apiKeyAuthenticationFilter = apiKeyAuthenticationFilter;
     }
 
     @Bean
@@ -113,6 +117,8 @@ public class SecurityConfig {
                                         .permitAll()
                                         .anyRequest()
                                         .authenticated())
+                .addFilterBefore(
+                        apiKeyAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(
                         sessionAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
