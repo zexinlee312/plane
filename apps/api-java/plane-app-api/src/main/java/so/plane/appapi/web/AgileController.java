@@ -8,6 +8,7 @@ package so.plane.appapi.web;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +26,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import so.plane.appapi.service.IssueQueryService;
 import so.plane.auth.rbac.PlaneRbacService;
 import so.plane.auth.rbac.PlaneRbacService.ProjectAccess;
 import so.plane.auth.rbac.PlaneRbacService.WorkspaceAccess;
@@ -52,6 +55,7 @@ public class AgileController {
     private final ModuleRepository moduleRepository;
     private final IssueViewRepository issueViewRepository;
     private final NotificationRepository notificationRepository;
+    private final IssueQueryService issueQueryService;
     private final PlaneRbacService rbac;
     private final DSLContext dsl;
 
@@ -60,17 +64,36 @@ public class AgileController {
             ModuleRepository moduleRepository,
             IssueViewRepository issueViewRepository,
             NotificationRepository notificationRepository,
+            IssueQueryService issueQueryService,
             PlaneRbacService rbac,
             DSLContext dsl) {
         this.cycleRepository = cycleRepository;
         this.moduleRepository = moduleRepository;
         this.issueViewRepository = issueViewRepository;
         this.notificationRepository = notificationRepository;
+        this.issueQueryService = issueQueryService;
         this.rbac = rbac;
         this.dsl = dsl;
     }
 
     // ==================== CYCLES ====================
+
+    @GetMapping("/cycles")
+    public ResponseEntity<List<Map<String, Object>>> listWorkspaceCycles(
+            @AuthenticationPrincipal PlaneUserPrincipal principal, @PathVariable String slug) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT id FROM public.cycles WHERE workspace_id = ? AND archived_at IS NULL AND deleted_at IS NULL ORDER BY sort_order ASC",
+                        access.workspaceId());
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(r -> cycleRepository.findById(r.get("id", UUID.class)).orElse(null))
+                        .filter(c -> c != null)
+                        .map(this::toCycleDto)
+                        .toList());
+    }
 
     @GetMapping("/projects/{projectId}/cycles")
     public ResponseEntity<List<Map<String, Object>>> listCycles(
@@ -86,6 +109,22 @@ public class AgileController {
                         .stream()
                         .map(this::toCycleDto)
                         .toList());
+    }
+
+    @GetMapping("/projects/{projectId}/cycles/{cycleId}")
+    public ResponseEntity<Map<String, Object>> getCycle(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID cycleId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        CycleEntity c =
+                cycleRepository
+                        .findByIdAndProjectId(cycleId, access.projectId())
+                        .orElseThrow(() -> PlaneApiException.notFound("Cycle not found"));
+        return ResponseEntity.ok(toCycleDto(c));
     }
 
     @PostMapping("/projects/{projectId}/cycles")
@@ -163,6 +202,23 @@ public class AgileController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/projects/{projectId}/cycles/{cycleId}/cycle-issues")
+    public ResponseEntity<Map<String, Object>> listCycleIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID cycleId,
+            @RequestParam Map<String, String> params) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Map<String, String> merged = new HashMap<>(params);
+        merged.put("cycle", cycleId.toString());
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(
+                        access.workspaceId(), access.projectId(), merged));
+    }
+
     @PostMapping("/projects/{projectId}/cycles/{cycleId}/cycle-issues")
     @Transactional
     public ResponseEntity<Map<String, Object>> addIssuesToCycle(
@@ -197,7 +253,55 @@ public class AgileController {
         return ResponseEntity.ok(Map.of("message", "Issues added to cycle"));
     }
 
+    @DeleteMapping("/projects/{projectId}/cycles/{cycleId}/cycle-issues/{issueId}")
+    @Transactional
+    public ResponseEntity<Void> removeIssueFromCycle(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID cycleId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        dsl.execute(
+                "UPDATE public.cycle_issues SET deleted_at = NOW(), updated_at = NOW() "
+                        + "WHERE cycle_id = ? AND issue_id = ? AND deleted_at IS NULL",
+                cycleId,
+                issueId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @RequestMapping(
+            path = "/projects/{projectId}/cycles/{cycleId}/user-properties",
+            method = {RequestMethod.GET, RequestMethod.PATCH})
+    public ResponseEntity<Map<String, Object>> cycleUserProperties(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID cycleId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(defaultUserFilterProperties());
+    }
+
     // ==================== MODULES ====================
+
+    @GetMapping("/modules")
+    public ResponseEntity<List<Map<String, Object>>> listWorkspaceModules(
+            @AuthenticationPrincipal PlaneUserPrincipal principal, @PathVariable String slug) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT id FROM public.modules WHERE workspace_id = ? AND archived_at IS NULL AND deleted_at IS NULL ORDER BY sort_order ASC",
+                        access.workspaceId());
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(r -> moduleRepository.findById(r.get("id", UUID.class)).orElse(null))
+                        .filter(m -> m != null)
+                        .map(this::toModuleDto)
+                        .toList());
+    }
 
     @GetMapping("/projects/{projectId}/modules")
     public ResponseEntity<List<Map<String, Object>>> listModules(
@@ -213,6 +317,22 @@ public class AgileController {
                         .stream()
                         .map(this::toModuleDto)
                         .toList());
+    }
+
+    @GetMapping("/projects/{projectId}/modules/{moduleId}")
+    public ResponseEntity<Map<String, Object>> getModule(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        ModuleEntity m =
+                moduleRepository
+                        .findByIdAndProjectId(moduleId, access.projectId())
+                        .orElseThrow(() -> PlaneApiException.notFound("Module not found"));
+        return ResponseEntity.ok(toModuleDto(m));
     }
 
     @PostMapping("/projects/{projectId}/modules")
@@ -245,7 +365,78 @@ public class AgileController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toModuleDto(m));
     }
 
-    @PostMapping("/projects/{projectId}/modules/{moduleId}/module-issues")
+    @PatchMapping("/projects/{projectId}/modules/{moduleId}")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> updateModule(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId,
+            @RequestBody Map<String, Object> body) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        ModuleEntity m =
+                moduleRepository
+                        .findByIdAndProjectId(moduleId, access.projectId())
+                        .orElseThrow(() -> PlaneApiException.notFound("Module not found"));
+        if (body.containsKey("name") && body.get("name") != null) {
+            m.setName(String.valueOf(body.get("name")).trim());
+        }
+        if (body.containsKey("description")) {
+            m.setDescription(
+                    body.get("description") != null
+                            ? String.valueOf(body.get("description"))
+                            : null);
+        }
+        if (body.containsKey("status") && body.get("status") != null) {
+            m.setStatus(String.valueOf(body.get("status")));
+        }
+        m = moduleRepository.save(m);
+        return ResponseEntity.ok(toModuleDto(m));
+    }
+
+    @DeleteMapping("/projects/{projectId}/modules/{moduleId}")
+    @Transactional
+    public ResponseEntity<Void> deleteModule(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        moduleRepository
+                .findByIdAndProjectId(moduleId, access.projectId())
+                .ifPresent(
+                        m -> {
+                            m.softDelete();
+                            moduleRepository.save(m);
+                        });
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/projects/{projectId}/modules/{moduleId}/issues")
+    public ResponseEntity<Map<String, Object>> listModuleIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId,
+            @RequestParam Map<String, String> params) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Map<String, String> merged = new HashMap<>(params);
+        merged.put("module", moduleId.toString());
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(
+                        access.workspaceId(), access.projectId(), merged));
+    }
+
+    @PostMapping({
+        "/projects/{projectId}/modules/{moduleId}/module-issues",
+        "/projects/{projectId}/modules/{moduleId}/issues"
+    })
     @Transactional
     public ResponseEntity<Map<String, Object>> addIssuesToModule(
             @AuthenticationPrincipal PlaneUserPrincipal principal,
@@ -283,6 +474,37 @@ public class AgileController {
         return ResponseEntity.ok(Map.of("message", "Issues added to module"));
     }
 
+    @DeleteMapping("/projects/{projectId}/modules/{moduleId}/issues/{issueId}")
+    @Transactional
+    public ResponseEntity<Void> removeIssueFromModule(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        dsl.execute(
+                "UPDATE public.module_issues SET deleted_at = NOW(), updated_at = NOW() "
+                        + "WHERE module_id = ? AND issue_id = ? AND deleted_at IS NULL",
+                moduleId,
+                issueId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @RequestMapping(
+            path = "/projects/{projectId}/modules/{moduleId}/user-properties",
+            method = {RequestMethod.GET, RequestMethod.PATCH})
+    public ResponseEntity<Map<String, Object>> moduleUserProperties(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID moduleId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(defaultUserFilterProperties());
+    }
+
     // ==================== VIEWS ====================
 
     @GetMapping("/projects/{projectId}/views")
@@ -299,6 +521,48 @@ public class AgileController {
                         .stream()
                         .map(this::toViewDto)
                         .toList());
+    }
+
+    @GetMapping("/projects/{projectId}/views/{viewId}")
+    public ResponseEntity<Map<String, Object>> getProjectView(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID viewId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        IssueViewEntity v =
+                issueViewRepository
+                        .findById(viewId)
+                        .filter(
+                                view ->
+                                        access.projectId().equals(view.getProjectId())
+                                                && view.getDeletedAt() == null)
+                        .orElseThrow(() -> PlaneApiException.notFound("View not found"));
+        return ResponseEntity.ok(toViewDto(v));
+    }
+
+    @GetMapping("/projects/{projectId}/views/{viewId}/issues")
+    public ResponseEntity<Map<String, Object>> listProjectViewIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID viewId,
+            @RequestParam Map<String, String> params) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        issueViewRepository
+                .findById(viewId)
+                .filter(
+                        view ->
+                                access.projectId().equals(view.getProjectId())
+                                        && view.getDeletedAt() == null)
+                .orElseThrow(() -> PlaneApiException.notFound("View not found"));
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(
+                        access.workspaceId(), access.projectId(), params));
     }
 
     @SuppressWarnings("unchecked")
@@ -329,6 +593,64 @@ public class AgileController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toViewDto(v));
     }
 
+    @SuppressWarnings("unchecked")
+    @PatchMapping("/projects/{projectId}/views/{viewId}")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> updateProjectView(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID viewId,
+            @RequestBody Map<String, Object> body) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        IssueViewEntity v =
+                issueViewRepository
+                        .findById(viewId)
+                        .filter(view -> access.projectId().equals(view.getProjectId()))
+                        .orElseThrow(() -> PlaneApiException.notFound("View not found"));
+        if (body.containsKey("name") && body.get("name") != null) {
+            v.setName(String.valueOf(body.get("name")));
+        }
+        if (body.containsKey("description")) {
+            v.setDescription(
+                    body.get("description") != null
+                            ? String.valueOf(body.get("description"))
+                            : null);
+        }
+        if (body.get("filters") instanceof Map<?, ?> m) v.setFilters((Map<String, Object>) m);
+        if (body.get("display_filters") instanceof Map<?, ?> m) {
+            v.setDisplayFilters((Map<String, Object>) m);
+        }
+        if (body.get("display_properties") instanceof Map<?, ?> m) {
+            v.setDisplayProperties((Map<String, Object>) m);
+        }
+        v = issueViewRepository.save(v);
+        return ResponseEntity.ok(toViewDto(v));
+    }
+
+    @DeleteMapping("/projects/{projectId}/views/{viewId}")
+    @Transactional
+    public ResponseEntity<Void> deleteProjectView(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID viewId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_MEMBER);
+        issueViewRepository
+                .findById(viewId)
+                .filter(view -> access.projectId().equals(view.getProjectId()))
+                .ifPresent(
+                        v -> {
+                            v.softDelete();
+                            issueViewRepository.save(v);
+                        });
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/views")
     public ResponseEntity<List<Map<String, Object>>> listWorkspaceViews(
             @AuthenticationPrincipal PlaneUserPrincipal principal, @PathVariable String slug) {
@@ -341,6 +663,36 @@ public class AgileController {
                         .stream()
                         .map(this::toViewDto)
                         .toList());
+    }
+
+    @GetMapping("/views/{viewId}")
+    public ResponseEntity<Map<String, Object>> getWorkspaceView(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID viewId) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        IssueViewEntity v =
+                issueViewRepository
+                        .findById(viewId)
+                        .filter(
+                                view ->
+                                        access.workspaceId().equals(view.getWorkspaceId())
+                                                && view.getDeletedAt() == null)
+                        .orElseThrow(() -> PlaneApiException.notFound("View not found"));
+        return ResponseEntity.ok(toViewDto(v));
+    }
+
+    @GetMapping("/projects/{projectId}/inbox-issues")
+    public ResponseEntity<Map<String, Object>> listInboxIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(
+                so.plane.common.pagination.CursorPageResponse.envelope(
+                        List.of(), 0L, 0, 100, 0, null, null));
     }
 
     // ==================== NOTIFICATIONS ====================
@@ -368,7 +720,12 @@ public class AgileController {
                 notificationRepository
                         .countByWorkspaceIdAndReceiverIdAndReadAtIsNullAndArchivedAtIsNull(
                                 access.workspaceId(), principal.getUserId());
-        return ResponseEntity.ok(Map.of("total_unread_notifications_count", unread));
+        return ResponseEntity.ok(
+                Map.of(
+                        "total_unread_notifications_count",
+                        unread,
+                        "mention_unread_notifications_count",
+                        0L));
     }
 
     @PostMapping("/users/notifications/{pk}/read")
@@ -422,6 +779,198 @@ public class AgileController {
                 Map.of("total", total, "x_axis", xAxis, "distribution", distribution));
     }
 
+    @GetMapping("/advance-analytics")
+    public ResponseEntity<Map<String, Object>> workspaceAdvanceAnalytics(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @RequestParam(name = "tab", defaultValue = "overview") String tab,
+            @RequestParam(name = "project_ids", required = false) String projectIdsCsv) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        UUID filterProjectId = parseFirstUuid(projectIdsCsv);
+        if ("work-items".equals(tab) || "custom-work-items".equals(tab)) {
+            return ResponseEntity.ok(computeWorkItemsStats(access.workspaceId(), filterProjectId));
+        }
+        Long totalUsers =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.workspace_members WHERE workspace_id = ? AND is_active = true AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Long totalAdmins =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.workspace_members WHERE workspace_id = ? AND role = 20 AND is_active = true AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Long totalMembers =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.workspace_members WHERE workspace_id = ? AND role = 15 AND is_active = true AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Long totalGuests =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.workspace_members WHERE workspace_id = ? AND role = 5 AND is_active = true AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Long totalProjects =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.projects WHERE workspace_id = ? AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Long totalCycles =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.cycles WHERE workspace_id = ? AND deleted_at IS NULL",
+                                access.workspaceId())
+                        .into(Long.class);
+        Map<String, Object> workItemStats =
+                computeWorkItemsStats(access.workspaceId(), filterProjectId);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total_users", Map.of("count", totalUsers != null ? totalUsers : 0L));
+        resp.put("total_admins", Map.of("count", totalAdmins != null ? totalAdmins : 0L));
+        resp.put("total_members", Map.of("count", totalMembers != null ? totalMembers : 0L));
+        resp.put("total_guests", Map.of("count", totalGuests != null ? totalGuests : 0L));
+        resp.put("total_projects", Map.of("count", totalProjects != null ? totalProjects : 0L));
+        resp.put("total_work_items", workItemStats.get("total_work_items"));
+        resp.put("total_cycles", Map.of("count", totalCycles != null ? totalCycles : 0L));
+        resp.put("total_intake", Map.of("count", 0L));
+        return ResponseEntity.ok(resp);
+    }
+
+    @GetMapping("/projects/{projectId}/advance-analytics")
+    public ResponseEntity<Map<String, Object>> projectAdvanceAnalytics(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(
+                computeWorkItemsStats(access.workspaceId(), access.projectId()));
+    }
+
+    @GetMapping({
+        "/advance-analytics-stats",
+        "/projects/{projectId}/advance-analytics-stats"
+    })
+    public ResponseEntity<List<Map<String, Object>>> advanceAnalyticsStats(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable(required = false) UUID projectId) {
+        WorkspaceAccess ws =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT p.id AS project_id, p.name AS project__name, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'cancelled') AS cancelled_work_items, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'completed') AS completed_work_items, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'backlog') AS backlog_work_items, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'unstarted') AS un_started_work_items, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'started') AS started_work_items "
+                                + "FROM public.projects p "
+                                + "LEFT JOIN public.issues i ON i.project_id = p.id AND i.deleted_at IS NULL AND i.is_draft = false AND i.archived_at IS NULL "
+                                + "LEFT JOIN public.states s ON s.id = i.state_id "
+                                + "WHERE p.workspace_id = ? AND p.deleted_at IS NULL "
+                                + (projectId != null ? "AND p.id = ? " : "")
+                                + "GROUP BY p.id, p.name",
+                        projectId != null
+                                ? new Object[] {ws.workspaceId(), projectId}
+                                : new Object[] {ws.workspaceId()});
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(
+                                r -> {
+                                    Map<String, Object> m = new LinkedHashMap<>();
+                                    m.put("project_id", r.get("project_id"));
+                                    m.put("project__name", r.get("project__name"));
+                                    m.put("cancelled_work_items", r.get("cancelled_work_items"));
+                                    m.put("completed_work_items", r.get("completed_work_items"));
+                                    m.put("backlog_work_items", r.get("backlog_work_items"));
+                                    m.put("un_started_work_items", r.get("un_started_work_items"));
+                                    m.put("started_work_items", r.get("started_work_items"));
+                                    return m;
+                                })
+                        .toList());
+    }
+
+    @GetMapping({
+        "/advance-analytics-charts",
+        "/projects/{projectId}/advance-analytics-charts"
+    })
+    public ResponseEntity<Map<String, Object>> advanceAnalyticsCharts(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable(required = false) UUID projectId) {
+        rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(Map.of("data", List.of(), "schema", Map.of()));
+    }
+
+    private Map<String, Object> computeWorkItemsStats(UUID workspaceId, UUID projectId) {
+        String filter =
+                "WHERE i.workspace_id = ? AND i.deleted_at IS NULL AND i.is_draft = false AND i.archived_at IS NULL"
+                        + (projectId != null ? " AND i.project_id = ?" : "");
+        Object[] args =
+                projectId != null
+                        ? new Object[] {workspaceId, projectId}
+                        : new Object[] {workspaceId};
+        Record r =
+                dsl.fetchOne(
+                        "SELECT "
+                                + "count(i.id) AS total_cnt, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'started') AS started_cnt, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'backlog') AS backlog_cnt, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'unstarted') AS unstarted_cnt, "
+                                + "count(i.id) FILTER (WHERE s.\"group\" = 'completed') AS completed_cnt "
+                                + "FROM public.issues i LEFT JOIN public.states s ON s.id = i.state_id "
+                                + filter,
+                        args);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total_work_items", Map.of("count", r != null ? r.get("total_cnt", Long.class) : 0L));
+        resp.put(
+                "started_work_items",
+                Map.of("count", r != null ? r.get("started_cnt", Long.class) : 0L));
+        resp.put(
+                "backlog_work_items",
+                Map.of("count", r != null ? r.get("backlog_cnt", Long.class) : 0L));
+        resp.put(
+                "un_started_work_items",
+                Map.of("count", r != null ? r.get("unstarted_cnt", Long.class) : 0L));
+        resp.put(
+                "completed_work_items",
+                Map.of("count", r != null ? r.get("completed_cnt", Long.class) : 0L));
+        return resp;
+    }
+
+    private static UUID parseFirstUuid(String csv) {
+        if (csv == null || csv.isBlank()) return null;
+        String first = csv.split(",")[0].trim();
+        try {
+            return UUID.fromString(first);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static Map<String, Object> defaultUserFilterProperties() {
+        return Map.of(
+                "filters",
+                Map.of(),
+                "display_filters",
+                Map.of(
+                        "layout",
+                        "list",
+                        "group_by",
+                        "state",
+                        "order_by",
+                        "-created_at",
+                        "sub_issue",
+                        true,
+                        "show_empty_groups",
+                        true),
+                "display_properties",
+                Map.of("key", true, "state", true, "priority", true, "assignee", true),
+                "rich_filters",
+                Map.of());
+    }
+
     private Map<String, Object> toCycleDto(CycleEntity c) {
         Long totalIssues =
                 dsl.fetchOne(
@@ -433,7 +982,9 @@ public class AgileController {
         m.put("created_at", c.getCreatedAt());
         m.put("updated_at", c.getUpdatedAt());
         m.put("workspace", c.getWorkspaceId());
+        m.put("workspace_id", c.getWorkspaceId());
         m.put("project", c.getProjectId());
+        m.put("project_id", c.getProjectId());
         m.put("owned_by", c.getOwnedById());
         m.put("name", c.getName());
         m.put("description", c.getDescription());
@@ -456,7 +1007,9 @@ public class AgileController {
         m.put("created_at", mod.getCreatedAt());
         m.put("updated_at", mod.getUpdatedAt());
         m.put("workspace", mod.getWorkspaceId());
+        m.put("workspace_id", mod.getWorkspaceId());
         m.put("project", mod.getProjectId());
+        m.put("project_id", mod.getProjectId());
         m.put("lead", mod.getLeadId());
         m.put("name", mod.getName());
         m.put("description", mod.getDescription());
@@ -475,7 +1028,9 @@ public class AgileController {
         m.put("created_at", v.getCreatedAt());
         m.put("updated_at", v.getUpdatedAt());
         m.put("workspace", v.getWorkspaceId());
+        m.put("workspace_id", v.getWorkspaceId());
         m.put("project", v.getProjectId());
+        m.put("project_id", v.getProjectId());
         m.put("owned_by", v.getOwnedById());
         m.put("name", v.getName());
         m.put("description", v.getDescription());
@@ -493,7 +1048,9 @@ public class AgileController {
         m.put("id", n.getId());
         m.put("created_at", n.getCreatedAt());
         m.put("workspace", n.getWorkspaceId());
+        m.put("workspace_id", n.getWorkspaceId());
         m.put("project", n.getProjectId());
+        m.put("project_id", n.getProjectId());
         m.put("receiver", n.getReceiverId());
         m.put("triggered_by", n.getTriggeredById());
         m.put("entity_identifier", n.getEntityIdentifier());

@@ -42,7 +42,7 @@ public class ScheduledMaintenanceJobs {
     @Scheduled(cron = "0 */5 * * * *")
     @SchedulerLock(name = "unsnoozeExpiredIntakeIssues", lockAtMostFor = "PT4M")
     @Transactional
-    public int unsnoozeExpiredIntakeIssues() {
+    public void unsnoozeExpiredIntakeIssues() {
         int updated =
                 dsl.execute(
                         "UPDATE public.intake_issues SET status = -2, snoozed_till = NULL, updated_at = NOW() "
@@ -50,13 +50,12 @@ public class ScheduledMaintenanceJobs {
         if (updated > 0) {
             log.info("Unsnoozed {} expired intake issues", updated);
         }
-        return updated;
     }
 
     @Scheduled(cron = "0 0 0 * * *")
     @SchedulerLock(name = "hardDeleteSoftDeletedRecords", lockAtMostFor = "PT30M")
     @Transactional
-    public int hardDeleteSoftDeletedRecords() {
+    public void hardDeleteSoftDeletedRecords() {
         int deleted = 0;
         deleted +=
                 dsl.execute(
@@ -71,54 +70,49 @@ public class ScheduledMaintenanceJobs {
                         "DELETE FROM public.stickies WHERE deleted_at IS NOT NULL AND deleted_at < NOW() - (? * INTERVAL '1 day')",
                         hardDeleteDays);
         log.info("Hard-deleted {} expired soft-deleted rows", deleted);
-        return deleted;
     }
 
     @Scheduled(cron = "0 30 1 * * *")
     @SchedulerLock(name = "cleanupExpiredSessions", lockAtMostFor = "PT10M")
     @Transactional
-    public int cleanupExpiredSessions() {
+    public void cleanupExpiredSessions() {
         int deleted = dsl.execute("DELETE FROM public.sessions WHERE expire_date < NOW()");
         if (deleted > 0) {
             log.info("Cleaned up {} expired sessions", deleted);
         }
-        return deleted;
     }
 
     @Scheduled(cron = "0 0 2 * * *")
     @SchedulerLock(name = "cleanupUnuploadedFileAssets", lockAtMostFor = "PT15M")
     @Transactional
-    public int cleanupUnuploadedFileAssets() {
+    public void cleanupUnuploadedFileAssets() {
         int deleted =
                 dsl.execute(
                         "DELETE FROM public.file_assets WHERE is_uploaded = false AND created_at < NOW() - INTERVAL '1 day'");
         if (deleted > 0) {
             log.info("Deleted {} stale unuploaded file assets", deleted);
         }
-        return deleted;
     }
 
     @Scheduled(cron = "0 30 2 * * *")
     @SchedulerLock(name = "cleanupApiActivityLogs", lockAtMostFor = "PT15M")
     @Transactional
-    public int cleanupApiActivityLogs() {
+    public void cleanupApiActivityLogs() {
         int deleted =
                 dsl.execute(
                         "DELETE FROM public.api_activity_logs WHERE created_at < NOW() - (? * INTERVAL '1 day')",
                         apiLogRetentionDays);
         log.info("Cleaned up {} expired api_activity_logs rows", deleted);
-        return deleted;
     }
 
     @Scheduled(cron = "0 30 3 * * *")
     @SchedulerLock(name = "cleanupWebhookLogs", lockAtMostFor = "PT15M")
     @Transactional
-    public int cleanupWebhookLogs() {
+    public void cleanupWebhookLogs() {
         int deleted =
                 dsl.execute(
                         "DELETE FROM public.webhook_logs WHERE created_at < NOW() - (? * INTERVAL '1 day')",
                         webhookLogRetentionDays);
         log.info("Cleaned up {} expired webhook_logs rows", deleted);
-        return deleted;
     }
 }

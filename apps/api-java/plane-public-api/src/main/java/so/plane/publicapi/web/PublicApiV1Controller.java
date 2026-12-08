@@ -89,8 +89,8 @@ public class PublicApiV1Controller {
             @AuthenticationPrincipal PlaneUserPrincipal principal,
             @PathVariable String slug,
             @PathVariable UUID projectId) {
-        List<Map<String, Object>> list = projectController.listStates(principal, slug, projectId).getBody();
-        return ResponseEntity.ok(Map.of("results", list != null ? list : List.of()));
+        Object body = projectController.listStates(principal, slug, projectId, null).getBody();
+        return ResponseEntity.ok(Map.of("results", body != null ? body : List.of()));
     }
 
     @GetMapping("/workspaces/{slug}/projects/{projectId}/labels")
@@ -106,7 +106,7 @@ public class PublicApiV1Controller {
         "/workspaces/{slug}/projects/{projectId}/work-items",
         "/workspaces/{slug}/projects/{projectId}/issues"
     })
-    public ResponseEntity<CursorPageResponse<Map<String, Object>>> listWorkItems(
+    public ResponseEntity<Map<String, Object>> listWorkItems(
             @AuthenticationPrincipal PlaneUserPrincipal principal,
             @PathVariable String slug,
             @PathVariable UUID projectId,

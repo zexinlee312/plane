@@ -8,6 +8,7 @@ package so.plane.appapi.mapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 import so.plane.domain.entity.EstimateEntity;
 import so.plane.domain.entity.EstimatePointEntity;
@@ -87,7 +88,23 @@ public class WorkspaceMapper {
     }
 
     public Map<String, Object> toProject(
-            ProjectEntity p, Integer memberRole, Long totalMembers, Long totalCycles, Long totalModules) {
+            ProjectEntity p,
+            Integer memberRole,
+            Long totalMembers,
+            Long totalCycles,
+            Long totalModules) {
+        return toProject(p, memberRole, totalMembers, totalCycles, totalModules, List.of(), false, 1L);
+    }
+
+    public Map<String, Object> toProject(
+            ProjectEntity p,
+            Integer memberRole,
+            Long totalMembers,
+            Long totalCycles,
+            Long totalModules,
+            List<UUID> memberIds,
+            boolean isFavorite,
+            long nextWorkItemSequence) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", p.getId());
         m.put("created_at", p.getCreatedAt());
@@ -107,6 +124,7 @@ public class WorkspaceMapper {
         m.put("issue_views_view", p.isIssueViewsView());
         m.put("page_view", p.isPageView());
         m.put("intake_view", p.isIntakeView());
+        m.put("inbox_view", p.isIntakeView());
         m.put("cover_image", p.getCoverImage());
         m.put("cover_image_url", p.getCoverImage());
         m.put("cover_image_asset", p.getCoverImageAssetId());
@@ -123,9 +141,23 @@ public class WorkspaceMapper {
         m.put("timezone", p.getTimezone());
         m.put("member_role", memberRole);
         m.put("is_member", memberRole != null);
+        m.put("is_favorite", isFavorite);
+        m.put("members", memberIds != null ? memberIds : List.of());
+        m.put("next_work_item_sequence", nextWorkItemSequence);
         m.put("total_members", totalMembers != null ? totalMembers : 0L);
         m.put("total_cycles", totalCycles != null ? totalCycles : 0L);
         m.put("total_modules", totalModules != null ? totalModules : 0L);
+        return m;
+    }
+
+    public Map<String, Object> toProjectMemberRole(ProjectMemberEntity pm) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", pm.getId());
+        m.put("member", pm.getMemberId());
+        m.put("role", pm.getRole());
+        m.put("original_role", pm.getRole());
+        m.put("created_at", pm.getCreatedAt());
+        m.put("project", pm.getProjectId());
         return m;
     }
 
@@ -139,6 +171,7 @@ public class WorkspaceMapper {
         m.put("member", user != null ? userMapper.toUserLite(user) : pm.getMemberId());
         m.put("comment", pm.getComment());
         m.put("role", pm.getRole());
+        m.put("original_role", pm.getRole());
         m.put("view_props", pm.getViewProps());
         m.put("default_props", pm.getDefaultProps());
         m.put("preferences", pm.getPreferences());
@@ -153,7 +186,9 @@ public class WorkspaceMapper {
         m.put("created_at", s.getCreatedAt());
         m.put("updated_at", s.getUpdatedAt());
         m.put("workspace", s.getWorkspaceId());
+        m.put("workspace_id", s.getWorkspaceId());
         m.put("project", s.getProjectId());
+        m.put("project_id", s.getProjectId());
         m.put("name", s.getName());
         m.put("description", s.getDescription());
         m.put("color", s.getColor());
@@ -171,7 +206,9 @@ public class WorkspaceMapper {
         m.put("created_at", l.getCreatedAt());
         m.put("updated_at", l.getUpdatedAt());
         m.put("workspace", l.getWorkspaceId());
+        m.put("workspace_id", l.getWorkspaceId());
         m.put("project", l.getProjectId());
+        m.put("project_id", l.getProjectId());
         m.put("parent", l.getParentId());
         m.put("name", l.getName());
         m.put("description", l.getDescription());
@@ -186,7 +223,9 @@ public class WorkspaceMapper {
         m.put("created_at", e.getCreatedAt());
         m.put("updated_at", e.getUpdatedAt());
         m.put("workspace", e.getWorkspaceId());
+        m.put("workspace_id", e.getWorkspaceId());
         m.put("project", e.getProjectId());
+        m.put("project_id", e.getProjectId());
         m.put("name", e.getName());
         m.put("description", e.getDescription());
         m.put("type", e.getType());
@@ -213,8 +252,11 @@ public class WorkspaceMapper {
         m.put("created_at", fav.getCreatedAt());
         m.put("updated_at", fav.getUpdatedAt());
         m.put("workspace", fav.getWorkspaceId());
+        m.put("workspace_id", fav.getWorkspaceId());
         m.put("project", fav.getProjectId());
+        m.put("project_id", fav.getProjectId());
         m.put("user", fav.getUserId());
+        m.put("user_id", fav.getUserId());
         m.put("entity_type", fav.getEntityType());
         m.put("entity_identifier", fav.getEntityIdentifier());
         m.put("name", fav.getName());
@@ -230,6 +272,7 @@ public class WorkspaceMapper {
         m.put("created_at", st.getCreatedAt());
         m.put("updated_at", st.getUpdatedAt());
         m.put("workspace", st.getWorkspaceId());
+        m.put("workspace_id", st.getWorkspaceId());
         m.put("owner", st.getOwnerId());
         m.put("name", st.getName());
         m.put("description", st.getDescription());

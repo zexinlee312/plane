@@ -356,6 +356,99 @@ public class UserController {
         return ResponseEntity.ok(result);
     }
 
+    @GetMapping("/me/workspaces/{slug}/project-roles")
+    public ResponseEntity<Map<String, Short>> listMyProjectRoles(
+            @AuthenticationPrincipal PlaneUserPrincipal principal, @PathVariable String slug) {
+        UUID userId = requireUser(principal).getId();
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT pm.project_id, pm.role "
+                                + "FROM public.project_members pm "
+                                + "JOIN public.workspaces w ON w.id = pm.workspace_id "
+                                + "JOIN public.workspace_members wm ON wm.workspace_id = w.id AND wm.member_id = pm.member_id "
+                                + "WHERE w.slug = ? AND w.deleted_at IS NULL "
+                                + "AND pm.member_id = ? AND pm.is_active = true AND pm.deleted_at IS NULL "
+                                + "AND wm.is_active = true AND wm.deleted_at IS NULL",
+                        slug,
+                        userId);
+        Map<String, Short> roles = new LinkedHashMap<>();
+        for (Record r : rows) {
+            UUID pid = r.get("project_id", UUID.class);
+            Short role = r.get("role", Short.class);
+            if (pid != null && role != null) {
+                roles.put(pid.toString(), role);
+            }
+        }
+        return ResponseEntity.ok(roles);
+    }
+
+    @GetMapping("/last-visited-workspace")
+    public ResponseEntity<Map<String, Object>> lastVisitedWorkspace(
+            @AuthenticationPrincipal PlaneUserPrincipal principal) {
+        UserEntity user = requireUser(principal);
+        ProfileEntity profile = getOrCreateProfile(user.getId());
+        UUID wsId = profile.getLastWorkspaceId();
+        if (wsId == null) {
+            Record fallback =
+                    dsl.fetchOne(
+                            "SELECT w.id FROM public.workspaces w "
+                                    + "JOIN public.workspace_members wm ON wm.workspace_id = w.id "
+                                    + "WHERE wm.member_id = ? AND wm.is_active = true AND wm.deleted_at IS NULL AND w.deleted_at IS NULL "
+                                    + "ORDER BY w.created_at ASC LIMIT 1",
+                            user.getId());
+            if (fallback != null) {
+                wsId = fallback.get("id", UUID.class);
+            }
+        }
+        if (wsId == null) {
+            return ResponseEntity.ok(
+                    Map.of("workspace_details", Map.of(), "project_details", List.of()));
+        }
+        Record ws =
+                dsl.fetchOne(
+                        "SELECT id, name, slug, logo, organization_size, owner_id, created_at, updated_at "
+                                + "FROM public.workspaces WHERE id = ? AND deleted_at IS NULL",
+                        wsId);
+        if (ws == null) {
+            return ResponseEntity.ok(
+                    Map.of("workspace_details", Map.of(), "project_details", List.of()));
+        }
+        Map<String, Object> wsMap = new LinkedHashMap<>();
+        wsMap.put("id", ws.get("id"));
+        wsMap.put("name", ws.get("name"));
+        wsMap.put("slug", ws.get("slug"));
+        wsMap.put("logo", ws.get("logo"));
+        wsMap.put("logo_url", ws.get("logo"));
+        wsMap.put("organization_size", ws.get("organization_size"));
+        wsMap.put("owner", ws.get("owner_id"));
+        wsMap.put("created_at", ws.get("created_at"));
+        wsMap.put("updated_at", ws.get("updated_at"));
+
+        List<Record> pms =
+                dsl.fetch(
+                        "SELECT id, project_id, role, created_at, updated_at "
+                                + "FROM public.project_members "
+                                + "WHERE workspace_id = ? AND member_id = ? AND is_active = true AND deleted_at IS NULL",
+                        wsId,
+                        user.getId());
+        List<Map<String, Object>> projectDetails =
+                pms.stream()
+                        .map(
+                                r -> {
+                                    Map<String, Object> m = new LinkedHashMap<>();
+                                    m.put("id", r.get("id"));
+                                    m.put("project", Map.of("id", r.get("project_id")));
+                                    m.put("role", r.get("role"));
+                                    m.put("original_role", r.get("role"));
+                                    m.put("created_at", r.get("created_at"));
+                                    m.put("updated_at", r.get("updated_at"));
+                                    return m;
+                                })
+                        .toList();
+        return ResponseEntity.ok(
+                Map.of("workspace_details", wsMap, "project_details", projectDetails));
+    }
+
     private UserEntity requireUser(PlaneUserPrincipal principal) {
         if (principal == null) {
             throw PlaneApiException.unauthorized("Authentication credentials were not provided.");

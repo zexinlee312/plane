@@ -127,6 +127,26 @@ public class AssetController {
                 .build();
     }
 
+    @GetMapping("/workspaces/{slug}/projects/{projectId}/issues/{issueId}/attachments")
+    public ResponseEntity<java.util.List<Map<String, Object>>> listIssueAttachments(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(
+                assetRepository.findAll().stream()
+                        .filter(
+                                a ->
+                                        access.workspaceId().equals(a.getWorkspaceId())
+                                                && issueId.toString().equals(a.getEntityIdentifier())
+                                                && a.isUploaded())
+                        .map(a -> mapper.toFileAsset(a, null))
+                        .toList());
+    }
+
     private ResponseEntity<Map<String, Object>> createAsset(
             UUID userId, UUID workspaceId, UUID projectId, Map<String, Object> body) {
         double size =

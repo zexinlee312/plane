@@ -179,12 +179,12 @@ class Phase5WorkerWebhookAndExportIntegrationTest {
         }
 
         // 5. Scheduled maintenance jobs execute cleanly against PostgreSQL
-        assertThat(maintenanceJobs.unsnoozeExpiredIntakeIssues()).isGreaterThanOrEqualTo(0);
-        assertThat(maintenanceJobs.cleanupExpiredSessions()).isGreaterThanOrEqualTo(0);
-        assertThat(maintenanceJobs.cleanupUnuploadedFileAssets()).isGreaterThanOrEqualTo(0);
-        assertThat(maintenanceJobs.cleanupApiActivityLogs()).isGreaterThanOrEqualTo(0);
-        assertThat(maintenanceJobs.cleanupWebhookLogs()).isGreaterThanOrEqualTo(0);
-        assertThat(maintenanceJobs.hardDeleteSoftDeletedRecords()).isGreaterThanOrEqualTo(0);
+        maintenanceJobs.unsnoozeExpiredIntakeIssues();
+        maintenanceJobs.cleanupExpiredSessions();
+        maintenanceJobs.cleanupUnuploadedFileAssets();
+        maintenanceJobs.cleanupApiActivityLogs();
+        maintenanceJobs.cleanupWebhookLogs();
+        maintenanceJobs.hardDeleteSoftDeletedRecords();
     }
 
     private static Cookie extractCookie(MvcResult result, String name) {

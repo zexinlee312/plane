@@ -34,7 +34,6 @@ import so.plane.auth.rbac.PlaneRbacService.ProjectAccess;
 import so.plane.auth.rbac.PlaneRbacService.WorkspaceAccess;
 import so.plane.auth.security.PlaneUserPrincipal;
 import so.plane.common.exception.PlaneApiException;
-import so.plane.common.pagination.CursorPageResponse;
 import so.plane.domain.entity.IssueEntity;
 import so.plane.domain.entity.StateEntity;
 import so.plane.domain.repository.IssueRepository;
@@ -69,8 +68,12 @@ public class IssueController {
         this.objectMapper = objectMapper;
     }
 
-    @GetMapping("/projects/{projectId}/issues")
-    public ResponseEntity<CursorPageResponse<Map<String, Object>>> listProjectIssues(
+    @GetMapping({
+        "/projects/{projectId}/issues",
+        "/projects/{projectId}/issues-detail",
+        "/projects/{projectId}/v2/issues"
+    })
+    public ResponseEntity<Map<String, Object>> listProjectIssues(
             @AuthenticationPrincipal PlaneUserPrincipal principal,
             @PathVariable String slug,
             @PathVariable UUID projectId,
@@ -79,7 +82,69 @@ public class IssueController {
                 rbac.requireProjectRole(
                         principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
         return ResponseEntity.ok(
-                issueQueryService.queryIssues(access.workspaceId(), access.projectId(), params));
+                issueQueryService.queryIssuesEnvelope(
+                        access.workspaceId(), access.projectId(), params));
+    }
+
+    @GetMapping("/projects/{projectId}/issues/list")
+    public ResponseEntity<List<Map<String, Object>>> listProjectIssuesByIds(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @RequestParam(name = "issues", required = false) String issuesCsv) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        if (issuesCsv == null || issuesCsv.isBlank()) {
+            return ResponseEntity.ok(List.of());
+        }
+        List<UUID> ids =
+                java.util.Arrays.stream(issuesCsv.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .map(UUID::fromString)
+                        .toList();
+        return ResponseEntity.ok(
+                issueQueryService.fetchIssuesByIds(
+                        access.workspaceId(), access.projectId(), ids));
+    }
+
+    @GetMapping({"/issues", "/issues-detail"})
+    public ResponseEntity<Map<String, Object>> listWorkspaceIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @RequestParam Map<String, String> params) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(access.workspaceId(), null, params));
+    }
+
+    @GetMapping("/my-issues")
+    public ResponseEntity<Map<String, Object>> listMyIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @RequestParam Map<String, String> params) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        Map<String, String> merged = new LinkedHashMap<>(params);
+        merged.putIfAbsent("assignees", principal.getUserId().toString());
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(access.workspaceId(), null, merged));
+    }
+
+    @GetMapping("/user-issues/{userId}")
+    public ResponseEntity<Map<String, Object>> listUserIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID userId,
+            @RequestParam Map<String, String> params) {
+        WorkspaceAccess access =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        Map<String, String> merged = new LinkedHashMap<>(params);
+        merged.putIfAbsent("assignees", userId.toString());
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(access.workspaceId(), null, merged));
     }
 
     @SuppressWarnings("unchecked")
@@ -589,12 +654,23 @@ public class IssueController {
                         principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
         List<Record> rows =
                 dsl.fetch(
-                        "SELECT id, created_at, verb, field, old_value, new_value, comment, actor_id, epoch "
-                                + "FROM public.issue_activities "
-                                + "WHERE project_id = ? AND issue_id = ? AND deleted_at IS NULL "
-                                + "ORDER BY created_at ASC",
+                        "SELECT a.id, a.created_at, a.verb, a.field, a.old_value, a.new_value, "
+                                + "a.comment, a.actor_id, a.epoch, "
+                                + "u.display_name, u.first_name, u.last_name, u.avatar, u.email "
+                                + "FROM public.issue_activities a "
+                                + "LEFT JOIN public.users u ON u.id = a.actor_id "
+                                + "WHERE a.project_id = ? AND a.issue_id = ? AND a.deleted_at IS NULL "
+                                + "ORDER BY a.created_at ASC",
                         access.projectId(),
                         issueId);
+        Map<String, Object> wsDetail =
+                Map.of(
+                        "id",
+                        access.workspaceId(),
+                        "slug",
+                        slug,
+                        "name",
+                        slug);
         return ResponseEntity.ok(
                 rows.stream()
                         .map(
@@ -609,6 +685,18 @@ public class IssueController {
                                     m.put("comment", r.get("comment"));
                                     m.put("actor", r.get("actor_id"));
                                     m.put("epoch", r.get("epoch"));
+                                    m.put("workspace_detail", wsDetail);
+                                    if (r.get("actor_id") != null) {
+                                        Map<String, Object> actor = new LinkedHashMap<>();
+                                        actor.put("id", r.get("actor_id"));
+                                        actor.put("display_name", r.get("display_name"));
+                                        actor.put("first_name", r.get("first_name"));
+                                        actor.put("last_name", r.get("last_name"));
+                                        actor.put("avatar", r.get("avatar"));
+                                        actor.put("avatar_url", r.get("avatar"));
+                                        actor.put("email", r.get("email"));
+                                        m.put("actor_detail", actor);
+                                    }
                                     return m;
                                 })
                         .toList());
@@ -667,5 +755,293 @@ public class IssueController {
         results.put("cycle", cycles);
         results.put("module", modules);
         return ResponseEntity.ok(Map.of("results", results));
+    }
+
+    @GetMapping("/projects/{projectId}/issues/{issueId}/meta")
+    public ResponseEntity<Map<String, Object>> getIssueMeta(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Long subCount =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.issues WHERE parent_id = ? AND project_id = ? AND deleted_at IS NULL",
+                                issueId,
+                                access.projectId())
+                        .into(Long.class);
+        Long subscribersCount =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.issue_subscribers WHERE issue_id = ? AND deleted_at IS NULL",
+                                issueId)
+                        .into(Long.class);
+        return ResponseEntity.ok(
+                Map.of(
+                        "sub_issues_count",
+                        subCount != null ? subCount : 0L,
+                        "subscribers_count",
+                        subscribersCount != null ? subscribersCount : 0L));
+    }
+
+    @GetMapping("/projects/{projectId}/issues/{issueId}/subscribe")
+    public ResponseEntity<Map<String, Boolean>> getSubscriptionStatus(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Long cnt =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.issue_subscribers WHERE issue_id = ? AND subscriber_id = ? AND deleted_at IS NULL",
+                                issueId,
+                                principal.getUserId())
+                        .into(Long.class);
+        return ResponseEntity.ok(Map.of("subscribed", cnt != null && cnt > 0));
+    }
+
+    @PostMapping("/projects/{projectId}/issues/{issueId}/subscribe")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> subscribeIssue(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Long cnt =
+                dsl.fetchOne(
+                                "SELECT count(*) FROM public.issue_subscribers WHERE issue_id = ? AND subscriber_id = ? AND deleted_at IS NULL",
+                                issueId,
+                                principal.getUserId())
+                        .into(Long.class);
+        if (cnt == null || cnt == 0) {
+            dsl.execute(
+                    "INSERT INTO public.issue_subscribers "
+                            + "(id, created_at, updated_at, workspace_id, project_id, issue_id, subscriber_id, created_by_id, updated_by_id) "
+                            + "VALUES (?, NOW(), NOW(), ?, ?, ?, ?, ?, ?)",
+                    UUID.randomUUID(),
+                    access.workspaceId(),
+                    access.projectId(),
+                    issueId,
+                    principal.getUserId(),
+                    principal.getUserId(),
+                    principal.getUserId());
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("subscribed", true));
+    }
+
+    @DeleteMapping("/projects/{projectId}/issues/{issueId}/subscribe")
+    @Transactional
+    public ResponseEntity<Void> unsubscribeIssue(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        dsl.execute(
+                "UPDATE public.issue_subscribers SET deleted_at = NOW(), updated_at = NOW() "
+                        + "WHERE issue_id = ? AND subscriber_id = ? AND deleted_at IS NULL",
+                issueId,
+                principal.getUserId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/projects/{projectId}/issues/{issueId}/issue-subscribers")
+    public ResponseEntity<List<Map<String, Object>>> listSubscribers(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT id, subscriber_id, created_at FROM public.issue_subscribers WHERE issue_id = ? AND deleted_at IS NULL",
+                        issueId);
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(
+                                r ->
+                                        Map.<String, Object>of(
+                                                "id",
+                                                r.get("id"),
+                                                "subscriber",
+                                                r.get("subscriber_id"),
+                                                "created_at",
+                                                r.get("created_at")))
+                        .toList());
+    }
+
+    @GetMapping("/projects/{projectId}/issues/{issueId}/reactions")
+    public ResponseEntity<List<Map<String, Object>>> listReactions(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT id, reaction, actor_id, created_at FROM public.issue_reactions WHERE issue_id = ? AND deleted_at IS NULL",
+                        issueId);
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(
+                                r ->
+                                        Map.<String, Object>of(
+                                                "id",
+                                                r.get("id"),
+                                                "reaction",
+                                                r.get("reaction"),
+                                                "actor",
+                                                r.get("actor_id"),
+                                                "created_at",
+                                                r.get("created_at")))
+                        .toList());
+    }
+
+    @PostMapping("/projects/{projectId}/issues/{issueId}/reactions")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> addReaction(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId,
+            @RequestBody Map<String, Object> body) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        String reaction = body.get("reaction") != null ? String.valueOf(body.get("reaction")) : "";
+        UUID id = UUID.randomUUID();
+        dsl.execute(
+                "INSERT INTO public.issue_reactions "
+                        + "(id, created_at, updated_at, workspace_id, project_id, issue_id, actor_id, reaction, created_by_id, updated_by_id) "
+                        + "VALUES (?, NOW(), NOW(), ?, ?, ?, ?, ?, ?, ?)",
+                id,
+                access.workspaceId(),
+                access.projectId(),
+                issueId,
+                principal.getUserId(),
+                reaction,
+                principal.getUserId(),
+                principal.getUserId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        Map.of(
+                                "id",
+                                id,
+                                "reaction",
+                                reaction,
+                                "actor",
+                                principal.getUserId()));
+    }
+
+    @GetMapping("/projects/{projectId}/issues/{issueId}/issue-relation")
+    public ResponseEntity<Map<String, Object>> listIssueRelations(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @PathVariable UUID issueId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("blocking", List.of());
+        resp.put("blocked_by", List.of());
+        resp.put("duplicate", List.of());
+        resp.put("relates_to", List.of());
+        return ResponseEntity.ok(resp);
+    }
+
+    @GetMapping("/projects/{projectId}/archived-issues")
+    public ResponseEntity<Map<String, Object>> listArchivedIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @RequestParam Map<String, String> params) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        Map<String, String> merged = new LinkedHashMap<>(params);
+        merged.put("archived", "true");
+        return ResponseEntity.ok(
+                issueQueryService.queryIssuesEnvelope(
+                        access.workspaceId(), access.projectId(), merged));
+    }
+
+    @GetMapping("/projects/{projectId}/deleted-issues")
+    public ResponseEntity<Map<String, Object>> listDeletedIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId) {
+        rbac.requireProjectRole(
+                principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        return ResponseEntity.ok(Map.of("results", List.of()));
+    }
+
+    @GetMapping("/projects/{projectId}/search-issues")
+    public ResponseEntity<List<Map<String, Object>>> searchProjectIssues(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable UUID projectId,
+            @RequestParam(name = "search", defaultValue = "") String search) {
+        ProjectAccess access =
+                rbac.requireProjectRole(
+                        principal.getUserId(), slug, projectId, PlaneRbacService.ROLE_GUEST);
+        String like = "%" + search.trim() + "%";
+        List<Record> rows =
+                dsl.fetch(
+                        "SELECT i.id, i.name, i.sequence_id, i.project_id, p.identifier AS project__identifier "
+                                + "FROM public.issues i JOIN public.projects p ON p.id = i.project_id "
+                                + "WHERE i.project_id = ? AND i.deleted_at IS NULL AND i.archived_at IS NULL "
+                                + "AND (i.name ILIKE ? OR CAST(i.sequence_id AS text) ILIKE ?) LIMIT 25",
+                        access.projectId(),
+                        like,
+                        like);
+        return ResponseEntity.ok(
+                rows.stream()
+                        .map(
+                                r ->
+                                        Map.<String, Object>of(
+                                                "id",
+                                                r.get("id"),
+                                                "name",
+                                                r.get("name"),
+                                                "sequence_id",
+                                                r.get("sequence_id"),
+                                                "project_id",
+                                                r.get("project_id"),
+                                                "project__identifier",
+                                                r.get("project__identifier")))
+                        .toList());
+    }
+
+    @GetMapping("/work-items/{projectIdentifier}-{issueIdentifier}")
+    public ResponseEntity<Map<String, Object>> getIssueByIdentifier(
+            @AuthenticationPrincipal PlaneUserPrincipal principal,
+            @PathVariable String slug,
+            @PathVariable String projectIdentifier,
+            @PathVariable int issueIdentifier) {
+        WorkspaceAccess ws =
+                rbac.requireWorkspaceRole(principal.getUserId(), slug, PlaneRbacService.ROLE_GUEST);
+        Record rec =
+                dsl.fetchOne(
+                        "SELECT i.id FROM public.issues i JOIN public.projects p ON p.id = i.project_id "
+                                + "WHERE i.workspace_id = ? AND UPPER(p.identifier) = UPPER(?) AND i.sequence_id = ? AND i.deleted_at IS NULL LIMIT 1",
+                        ws.workspaceId(),
+                        projectIdentifier,
+                        issueIdentifier);
+        if (rec == null) {
+            throw PlaneApiException.notFound("Issue not found");
+        }
+        IssueEntity issue =
+                issueRepository
+                        .findById(rec.get("id", UUID.class))
+                        .orElseThrow(() -> PlaneApiException.notFound("Issue not found"));
+        return ResponseEntity.ok(issueQueryService.toIssueDetail(issue));
     }
 }
