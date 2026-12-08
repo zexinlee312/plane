@@ -1,0 +1,26 @@
+# Companion Docker Compose file for running apps/api-java alongside docker-compose-local.yml
+# Usage: docker compose -f docker-compose-local.yml -f docker-compose-java.yml up -d api-java
+services:
+  api-java:
+    build:
+      context: ./apps/api-java
+      dockerfile: Dockerfile.java
+    restart: unless-stopped
+    networks:
+      - dev_env
+    env_file:
+      - ./apps/api/.env
+    environment:
+      PORT: "8080"
+      POSTGRES_HOST: plane-db
+      POSTGRES_PORT: "5432"
+      REDIS_HOST: plane-redis
+      REDIS_PORT: "6379"
+      RABBITMQ_HOST: plane-mq
+      RABBITMQ_PORT: "5672"
+    depends_on:
+      - plane-db
+      - plane-redis
+      - plane-mq
+    ports:
+      - "8080:8080"

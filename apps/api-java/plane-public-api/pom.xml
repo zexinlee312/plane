@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>so.plane</groupId>
+        <artifactId>plane-api-parent</artifactId>
+        <version>1.5.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>plane-public-api</artifactId>
+    <name>Plane Public API</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>so.plane</groupId>
+            <artifactId>plane-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>so.plane</groupId>
+            <artifactId>plane-domain</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>so.plane</groupId>
+            <artifactId>plane-auth</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>so.plane</groupId>
+            <artifactId>plane-app-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
