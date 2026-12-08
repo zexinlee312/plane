@@ -27,6 +27,10 @@
             <artifactId>plane-auth</artifactId>
         </dependency>
         <dependency>
+            <groupId>so.plane</groupId>
+            <artifactId>plane-worker</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
