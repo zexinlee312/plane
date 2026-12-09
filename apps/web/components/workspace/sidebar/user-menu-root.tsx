@@ -19,6 +19,7 @@ import { setToast } from "@plane/blocks/toast";
 import { getFileURL } from "@plane/utils";
 // components
 import { CoverImage } from "@/components/common/cover-image";
+import { LanguageSubmenu } from "@/components/common/language-switcher";
 import { ensureTrailingSlash } from "@/app/compat/next/helper";
 // hooks
 import { useAppTheme } from "@/hooks/store/use-app-theme";
@@ -120,6 +121,7 @@ export const UserMenuRoot = observer(function UserMenuRoot() {
                   })
                 }
               />
+              <LanguageSubmenu />
               {isUserInstanceAdmin && (
                 <MenuItem
                   variant="accent"

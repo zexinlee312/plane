@@ -7,7 +7,7 @@
 import { cloneDeep, set } from "lodash-es";
 import { action, makeObservable, observable, runInAction } from "mobx";
 // plane imports
-import { setLanguage } from "@plane/i18n";
+import { PENDING_LANGUAGE_STORAGE_KEY, resolveSupportedLanguage, setLanguage } from "@plane/i18n";
 import type { TLanguage } from "@plane/i18n";
 // types
 import type { IUserTheme, TUserProfile } from "@plane/types";
@@ -111,6 +111,20 @@ export class ProfileStore implements IUserProfileStore {
         this.isLoading = false;
         this.data = userProfile;
       });
+      if (typeof window !== "undefined") {
+        let pendingLanguage: TLanguage | undefined;
+        try {
+          pendingLanguage = resolveSupportedLanguage(localStorage.getItem(PENDING_LANGUAGE_STORAGE_KEY));
+          localStorage.removeItem(PENDING_LANGUAGE_STORAGE_KEY);
+        } catch {
+          pendingLanguage = undefined;
+        }
+        const serverLanguage = resolveSupportedLanguage(userProfile.language);
+        if (pendingLanguage && pendingLanguage !== serverLanguage) {
+          await this.updateUserProfile({ language: pendingLanguage });
+          return this.data;
+        }
+      }
       if (userProfile.language) {
         void setLanguage(userProfile.language as TLanguage);
       }
@@ -139,6 +153,13 @@ export class ProfileStore implements IUserProfileStore {
         this.mutateUserProfile(data);
       }
       if (data.language) {
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.removeItem(PENDING_LANGUAGE_STORAGE_KEY);
+          } catch {
+            // Ignore storage access errors.
+          }
+        }
         void setLanguage(data.language as TLanguage);
       }
       const userProfile = await this.userService.updateCurrentUserProfile(data);

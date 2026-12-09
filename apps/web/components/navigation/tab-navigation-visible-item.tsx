@@ -56,7 +56,7 @@ export function TabNavigationVisibleItem({
                 onToggleDefault(item.key);
               }}
               icon={<Icon icon={DefaultTabOutline} />}
-              label={isDefault ? "Clear default" : "Set as default"}
+              label={isDefault ? t("tabs_menu.clear_default") : t("tabs_menu.set_as_default")}
             />
             <ContextMenuItem
               onClick={(e) => {
@@ -64,7 +64,7 @@ export function TabNavigationVisibleItem({
                 onHide(item.key);
               }}
               icon={<Icon icon={UnpinOutline} />}
-              label="Hide in more menu"
+              label={t("tabs_menu.hide_in_more")}
             />
           </ContextMenuContent>
         </ContextMenu>

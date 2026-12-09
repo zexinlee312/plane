@@ -32,14 +32,14 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
       try {
         await updateCurrentUser({ user_timezone: value });
         setToast({
-          title: "Success!",
-          message: "Timezone updated successfully",
+          title: t("common.success"),
+          message: t("entity.update.success", { entity: t("timezone") }),
           type: "success",
         });
       } catch (_error) {
         setToast({
-          title: "Error!",
-          message: "Failed to update timezone",
+          title: t("common.error.label"),
+          message: t("entity.update.failed", { entity: t("timezone") }),
           type: "error",
         });
       }
@@ -49,14 +49,14 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
       try {
         await updateUserProfile({ language: value });
         setToast({
-          title: "Success!",
-          message: "Language updated successfully",
+          title: t("common.success"),
+          message: t("entity.update.success", { entity: t("language") }),
           type: "success",
         });
       } catch (_error) {
         setToast({
-          title: "Error!",
-          message: "Failed to update language",
+          title: t("common.error.label"),
+          message: t("entity.update.failed", { entity: t("language") }),
           type: "error",
         });
       }
@@ -91,14 +91,14 @@ export const ProfileSettingsLanguageAndTimezonePreferencesList = observer(
               onValueChange={(value) => {
                 if (value !== null) void handleLanguageChange(value);
               }}
-              placeholder="Select a language"
+              placeholder={t("select_a_language")}
             />
           }
         />
         <StartOfWeekPreference
           option={{
-            title: "First day of the week",
-            description: "This will change how all calendars in your app look.",
+            title: t("first_day_of_the_week"),
+            description: t("first_day_of_the_week_description"),
           }}
         />
       </div>

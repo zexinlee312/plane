@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useTranslation } from "@plane/i18n";
 import { cn } from "@plane/utils";
 import { TopNavPowerK } from "@/components/navigation";
+import { LanguageSwitcher } from "@/components/common/language-switcher";
 import { HelpMenuRoot } from "@/components/workspace/sidebar/help-section/root";
 import { UserMenuRoot } from "@/components/workspace/sidebar/user-menu-root";
 import { WorkspaceMenuRoot } from "@/components/workspace/sidebar/workspace-menu-root";
@@ -92,6 +93,7 @@ export const TopNavigationRoot = observer(function TopNavigationRoot() {
           </IconButton>
         </Tooltip>
         <HelpMenuRoot />
+        <LanguageSwitcher variant="compact" />
         <StarUsOnGitHubLink />
         <UserMenuRoot />
       </div>

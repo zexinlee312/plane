@@ -5,14 +5,22 @@
  */
 
 import { initPromise, i18nInstance } from "./instance";
-import { LANGUAGE_STORAGE_KEY } from "../constants/language";
+import { FALLBACK_LANGUAGE, LANGUAGE_STORAGE_KEY } from "../constants/language";
+import { resolveSupportedLanguage } from "./language-detection";
 import type { TLanguage } from "../types";
 
-export async function setLanguage(lng: TLanguage): Promise<void> {
+export async function setLanguage(lng: TLanguage | string): Promise<void> {
+  const resolved = resolveSupportedLanguage(lng) ?? FALLBACK_LANGUAGE;
   await initPromise;
-  await i18nInstance.changeLanguage(lng);
+  await i18nInstance.changeLanguage(resolved);
   if (typeof window !== "undefined") {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, lng);
-    document.documentElement.lang = lng;
+    try {
+      window.localStorage?.setItem(LANGUAGE_STORAGE_KEY, resolved);
+    } catch {
+      // Ignore storage write errors in restricted contexts.
+    }
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = resolved;
+    }
   }
 }

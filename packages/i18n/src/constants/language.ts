@@ -34,3 +34,4 @@ export const SUPPORTED_LANGUAGES: ILanguageOption[] = [
 ];
 
 export const LANGUAGE_STORAGE_KEY = "userLanguage";
+export const PENDING_LANGUAGE_STORAGE_KEY = "planePendingLanguageSync";

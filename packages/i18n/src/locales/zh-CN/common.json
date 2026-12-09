@@ -906,5 +906,55 @@
     "properties": {
       "subscriber": "订阅者"
     }
+  },
+  "greetings": {
+    "morning": "早上好",
+    "afternoon": "下午好",
+    "evening": "晚上好"
+  },
+  "weekdays": {
+    "sunday": "星期日",
+    "monday": "星期一",
+    "tuesday": "星期二",
+    "wednesday": "星期三",
+    "thursday": "星期四",
+    "friday": "星期五",
+    "saturday": "星期六"
+  },
+  "select_a_language": "选择语言",
+  "first_day_of_the_week": "每周的第一天",
+  "first_day_of_the_week_description": "这将更改应用中所有日历的显示方式。",
+  "app_rail": {
+    "icon_only": "仅图标",
+    "icon_with_name": "图标与名称",
+    "dock": "固定应用栏",
+    "undock": "取消固定应用栏"
+  },
+  "tabs_menu": {
+    "clear_default": "取消默认",
+    "set_as_default": "设为默认",
+    "hide_in_more": "隐藏到更多菜单"
+  },
+  "community_edition": "社区版",
+  "project_work_items_count": "此项目中共有 {count} 个工作项",
+  "quick_language_switch": "切换语言",
+  "admin_console": {
+    "instance_admin": "实例管理",
+    "switch_to_light": "切换到浅色模式",
+    "switch_to_dark": "切换到深色模式",
+    "nav": {
+      "general": "常规",
+      "general_desc": "查看实例标识与核心信息。",
+      "email": "邮件",
+      "email_desc": "配置 SMTP 邮件服务。",
+      "workspaces": "工作区",
+      "workspaces_desc": "管理此实例上的所有工作区。",
+      "authentication": "身份验证",
+      "authentication_desc": "配置身份验证方式。",
+      "ai": "人工智能",
+      "ai_desc": "配置 OpenAI 凭证。",
+      "image": "Plane 中的图片",
+      "image_desc": "允许使用第三方图片库。"
+    }
   }
 }

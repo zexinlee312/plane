@@ -17,8 +17,13 @@ export type { TTranslationKeys } from "./types";
 export type { TNamespace } from "./constants/namespaces";
 
 // Utilities
-export { setLanguage } from "./core/set-language";
+export { setLanguage, detectInitialLanguage, resolveSupportedLanguage } from "./core";
 export { initPromise } from "./core";
 
 // Constants
-export { FALLBACK_LANGUAGE, SUPPORTED_LANGUAGES, LANGUAGE_STORAGE_KEY } from "./constants/language";
+export {
+  FALLBACK_LANGUAGE,
+  SUPPORTED_LANGUAGES,
+  LANGUAGE_STORAGE_KEY,
+  PENDING_LANGUAGE_STORAGE_KEY,
+} from "./constants/language";

@@ -13,6 +13,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { List, ListItem, ListItemLink } from "@makeplane/propel/components/list";
 import { ScrollArea } from "@makeplane/propel/components/scroll-area";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
+import { useTranslation } from "@plane/i18n";
 import { cn } from "@plane/utils";
 // hooks
 import { useTheme } from "@/hooks/store";
@@ -28,9 +29,12 @@ type TAdminSidebarMenuItemProps = {
 
 function AdminSidebarMenuItem(props: TAdminSidebarMenuItemProps) {
   const { item, isActive, isCollapsed, onNavigate } = props;
+  const { t } = useTranslation();
   // router: the row is a plain anchor, so client-side navigation is wired up by hand
   const href = useHref(item.href);
   const handleLinkClick = useLinkClickHandler<HTMLAnchorElement>(item.href);
+  const translatedName = t(item.name);
+  const translatedDescription = t(item.description);
 
   return (
     <ListItem
@@ -45,12 +49,12 @@ function AdminSidebarMenuItem(props: TAdminSidebarMenuItemProps) {
         />
       }
     >
-      <Tooltip label={isCollapsed ? item.name : item.description} side="right">
+      <Tooltip label={isCollapsed ? translatedName : translatedDescription} side="right">
         <ListItemLink
           href={href}
-          label={isCollapsed ? "" : item.name}
+          label={isCollapsed ? "" : translatedName}
           startIcon={<Icon icon={item.Icon} />}
-          aria-label={item.name}
+          aria-label={translatedName}
           aria-current={isActive ? "page" : undefined}
           onClick={(event) => {
             handleLinkClick(event as MouseEvent<HTMLAnchorElement>);

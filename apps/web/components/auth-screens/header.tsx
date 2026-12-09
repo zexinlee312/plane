@@ -9,21 +9,22 @@ import { observer } from "mobx-react";
 import Link from "next/link";
 import { useTranslation } from "@plane/i18n";
 import { PlaneLockup } from "@plane/blocks/icons";
+import { LanguageSwitcher } from "@/components/common/language-switcher";
 import { PageHead } from "@/components/core/page-title";
 import { EAuthModes, withNextPath } from "@/helpers/authentication.helper";
 import { useInstance } from "@/hooks/store/use-instance";
 
 const authContentMap = {
   [EAuthModes.SIGN_IN]: {
-    pageTitle: "Sign up",
+    pageTitle: "auth.common.sign_in",
     text: "auth.common.new_to_plane",
-    linkText: "Sign up",
+    linkText: "auth.common.sign_up",
     linkHref: "/sign-up",
   },
   [EAuthModes.SIGN_UP]: {
-    pageTitle: "Sign in",
+    pageTitle: "auth.common.sign_up",
     text: "auth.common.already_have_an_account",
-    linkText: "Sign in",
+    linkText: "auth.common.sign_in",
     linkHref: "/sign-in",
   },
 };
@@ -43,17 +44,20 @@ export const AuthHeader = observer(function AuthHeader({ type }: AuthHeaderProps
     <AuthHeaderBase
       pageTitle={t(authContentMap[type].pageTitle)}
       additionalAction={
-        enableSignUpConfig && (
-          <div className="flex flex-col items-end text-center text-body-xs-medium text-tertiary sm:flex-row sm:items-center sm:gap-2">
-            <span className="text-body-sm-regular text-tertiary">{t(authContentMap[type].text)}</span>
-            <Link
-              href={withNextPath(authContentMap[type].linkHref)}
-              className="text-body-sm-semibold text-accent-primary hover:underline"
-            >
-              {t(authContentMap[type].linkText)}
-            </Link>
-          </div>
-        )
+        <div className="flex items-center gap-3">
+          {enableSignUpConfig && (
+            <div className="flex flex-col items-end text-center text-body-xs-medium text-tertiary sm:flex-row sm:items-center sm:gap-2">
+              <span className="text-body-sm-regular text-tertiary">{t(authContentMap[type].text)}</span>
+              <Link
+                href={withNextPath(authContentMap[type].linkHref)}
+                className="text-body-sm-semibold text-accent-primary hover:underline"
+              >
+                {t(authContentMap[type].linkText)}
+              </Link>
+            </div>
+          )}
+          <LanguageSwitcher variant="pill" />
+        </div>
       }
     />
   );

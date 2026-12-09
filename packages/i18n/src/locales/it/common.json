@@ -906,5 +906,55 @@
     "properties": {
       "subscriber": "Iscritto"
     }
+  },
+  "greetings": {
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening"
+  },
+  "weekdays": {
+    "sunday": "Sunday",
+    "monday": "Monday",
+    "tuesday": "Tuesday",
+    "wednesday": "Wednesday",
+    "thursday": "Thursday",
+    "friday": "Friday",
+    "saturday": "Saturday"
+  },
+  "select_a_language": "Select a language",
+  "first_day_of_the_week": "First day of the week",
+  "first_day_of_the_week_description": "This will change how all calendars in your app look.",
+  "app_rail": {
+    "icon_only": "Icon only",
+    "icon_with_name": "Icon with name",
+    "dock": "Dock App Rail",
+    "undock": "Undock App Rail"
+  },
+  "tabs_menu": {
+    "clear_default": "Clear default",
+    "set_as_default": "Set as default",
+    "hide_in_more": "Hide in more menu"
+  },
+  "community_edition": "Community",
+  "project_work_items_count": "{count, plural, one {There is # work item in this project} other {There are # work items in this project}}",
+  "quick_language_switch": "Switch language",
+  "admin_console": {
+    "instance_admin": "Instance admin",
+    "switch_to_light": "Switch to light mode",
+    "switch_to_dark": "Switch to dark mode",
+    "nav": {
+      "general": "General",
+      "general_desc": "Identify your instances and get key details.",
+      "email": "Email",
+      "email_desc": "Configure your SMTP controls.",
+      "workspaces": "Workspaces",
+      "workspaces_desc": "Manage all workspaces on this instance.",
+      "authentication": "Authentication",
+      "authentication_desc": "Configure authentication modes.",
+      "ai": "Artificial intelligence",
+      "ai_desc": "Configure your OpenAI creds.",
+      "image": "Images in Plane",
+      "image_desc": "Allow third-party image libraries."
+    }
   }
 }

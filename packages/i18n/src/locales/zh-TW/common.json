@@ -906,5 +906,55 @@
     "properties": {
       "subscriber": "訂閱者"
     }
+  },
+  "greetings": {
+    "morning": "早安",
+    "afternoon": "午安",
+    "evening": "晚安"
+  },
+  "weekdays": {
+    "sunday": "星期日",
+    "monday": "星期一",
+    "tuesday": "星期二",
+    "wednesday": "星期三",
+    "thursday": "星期四",
+    "friday": "星期五",
+    "saturday": "星期六"
+  },
+  "select_a_language": "選擇語言",
+  "first_day_of_the_week": "每週的第一天",
+  "first_day_of_the_week_description": "這將變更應用程式中所有日曆的顯示方式。",
+  "app_rail": {
+    "icon_only": "僅圖示",
+    "icon_with_name": "圖示與名稱",
+    "dock": "固定應用列",
+    "undock": "取消固定應用列"
+  },
+  "tabs_menu": {
+    "clear_default": "取消預設",
+    "set_as_default": "設為預設",
+    "hide_in_more": "隱藏至更多選單"
+  },
+  "community_edition": "社群版",
+  "project_work_items_count": "此專案中共有 {count} 個工作事項",
+  "quick_language_switch": "切換語言",
+  "admin_console": {
+    "instance_admin": "執行個體管理",
+    "switch_to_light": "切換至淺色模式",
+    "switch_to_dark": "切換至深色模式",
+    "nav": {
+      "general": "一般",
+      "general_desc": "檢視執行個體識別與關鍵詳細資訊。",
+      "email": "電子郵件",
+      "email_desc": "設定 SMTP 控制項。",
+      "workspaces": "工作區",
+      "workspaces_desc": "管理此執行個體上的所有工作區。",
+      "authentication": "驗證",
+      "authentication_desc": "設定驗證模式。",
+      "ai": "人工智慧",
+      "ai_desc": "設定您的 OpenAI 憑證。",
+      "image": "Plane 中的圖片",
+      "image_desc": "允許第三方圖片庫。"
+    }
   }
 }
